@@ -15,6 +15,26 @@ export type PricingOffer = {
 	 * exact figure beside every offer.
 	 */
 	maxPer1kUsd: number;
+	/** Per-unit USD by the value of one input field, e.g. by `quality`. */
+	rates?: PricingRates;
+	/**
+	 * An alternative charge by the size of the delivered file: the call is
+	 * charged the lower of this and the offer's maximum terms.
+	 */
+	filePrice?: FilePrice;
+};
+
+export type PricingRates = {
+	field: string;
+	perUnitUsd: Record<string, number>;
+	billedUnit: string;
+	billedPerUnit: number;
+	addedBilledUnits: number;
+};
+
+export type FilePrice = {
+	baseUsd: number;
+	perGbUsd: number;
 };
 
 function contractError(path: string, message: string): never {
@@ -88,7 +108,34 @@ export function offerAt(value: unknown, path: string): PricingOffer {
 		projected.baseUsd = nonNegativeAt(offer.baseUsd, `${path}.baseUsd`);
 		projected.perUnitUsd = nonNegativeAt(offer.perUnitUsd, `${path}.perUnitUsd`);
 	}
+	if (offer.rates !== undefined) projected.rates = ratesAt(offer.rates, `${path}.rates`);
+	if (offer.filePrice !== undefined) {
+		projected.filePrice = filePriceAt(offer.filePrice, `${path}.filePrice`);
+	}
 	return projected;
+}
+
+function ratesAt(value: unknown, path: string): PricingRates {
+	const rates = recordAt(value, path);
+	const perUnitUsd: Record<string, number> = {};
+	for (const [key, rate] of Object.entries(recordAt(rates.perUnitUsd, `${path}.perUnitUsd`))) {
+		perUnitUsd[key] = nonNegativeAt(rate, `${path}.perUnitUsd.${key}`);
+	}
+	return {
+		field: stringAt(rates.field, `${path}.field`),
+		perUnitUsd,
+		billedUnit: stringAt(rates.billedUnit, `${path}.billedUnit`),
+		billedPerUnit: integerAt(rates.billedPerUnit, `${path}.billedPerUnit`),
+		addedBilledUnits: integerAt(rates.addedBilledUnits, `${path}.addedBilledUnits`),
+	};
+}
+
+function filePriceAt(value: unknown, path: string): FilePrice {
+	const filePrice = recordAt(value, path);
+	return {
+		baseUsd: nonNegativeAt(filePrice.baseUsd, `${path}.baseUsd`),
+		perGbUsd: nonNegativeAt(filePrice.perGbUsd, `${path}.perGbUsd`),
+	};
 }
 
 function nonNegativeAt(value: unknown, path: string): number {

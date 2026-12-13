@@ -34,18 +34,41 @@ function fmtUsd(value: number): string {
  * per call and per-request figures cannot be compared by eye. The rate is the
  * offer's published `maxPer1kUsd`, never `maxUsd` scaled here. A per-unit rate
  * is charged per billable item rather than per request, so it keeps its own
- * denomination; a linear offer's per-request base has no published per-1k twin
- * and is left to the offer itself rather than quoted in a second denomination
- * beside the comparable rate.
+ * denomination. A file price is an alternative charge, so it leads; an offer
+ * with one or with rates by an input value then states its per-call cap as the
+ * base plus the per-unit rate, rates listed cheapest first, and keeps the
+ * published per-1k maximum as a separate overall ceiling. Other offers keep the
+ * comparable rate alone, without a base quoted in a second denomination.
  */
 function priceLabel(value: unknown): string {
 	const pricing = pricingAt(value, 'catalog.pricing');
 	const offer = pricing.from as unknown as PricingOffer;
-	const rate = `${fmtUsd(offer.maxPer1kUsd)}${REQUEST_RATE_LABEL}`;
-	if (offer.model === 'flat') return ` (${rate})`;
+	const ceiling = `${fmtUsd(offer.maxPer1kUsd)}${REQUEST_RATE_LABEL}`;
 	const perUnit = offer.perUnitUsd ?? 0;
-	if (perUnit <= 0) return ` (${rate})`;
-	return ` (${fmtUsd(perUnit)}/${offer.unit}, max ${rate})`;
+	if (!offer.filePrice && !offer.rates) {
+		if (offer.model === 'flat' || perUnit <= 0) return ` (${ceiling})`;
+		return ` (${fmtUsd(perUnit)}/${offer.unit}, max ${ceiling})`;
+	}
+	const cap = perCallCap(offer);
+	if (!offer.filePrice) return ` (${cap}; overall at most ${ceiling})`;
+	const { baseUsd, perGbUsd } = offer.filePrice;
+	const lead = `${fmtUsd(baseUsd)} + ${fmtUsd(perGbUsd)} per GB of the file`;
+	if (!cap) return ` (${lead}, at most ${ceiling})`;
+	return ` (${lead}, at most ${cap}; overall at most ${ceiling})`;
+}
+
+function perCallCap(offer: PricingOffer): string | undefined {
+	const base = fmtUsd(offer.baseUsd ?? 0);
+	if (offer.rates) {
+		const byValue = Object.entries(offer.rates.perUnitUsd)
+			.sort(([keyA, a], [keyB, b]) => a - b || (keyA < keyB ? -1 : keyA > keyB ? 1 : 0))
+			.map(([key, usd]) => `${key} ${fmtUsd(usd)}`)
+			.join(', ');
+		return `${base} + the chosen ${offer.rates.field}'s rate per ${offer.unit} (${byValue})`;
+	}
+	const perUnit = offer.perUnitUsd ?? 0;
+	if (offer.model === 'flat' || perUnit <= 0) return undefined;
+	return `${base} + ${fmtUsd(perUnit)}/${offer.unit}`;
 }
 
 function browseRequest(baseUrl: string, category: unknown): DiscoveryRequest {
