@@ -328,3 +328,86 @@ test('discovery rejects an offer or failover ceiling published without its per-1
 		assert.match(output[0][0].json.error, message);
 	}
 });
+
+// The live youtube.video_download offer, plus the file price the gateway is adding.
+const ratedFileOffer = {
+	model: 'linear',
+	unit: 'video minute',
+	baseUsd: 0.00219,
+	perUnitUsd: 0.00348,
+	maxUsd: 30.12769,
+	maxPer1kUsd: 30127.69,
+	rates: {
+		field: 'quality',
+		perUnitUsd: { '1080p': 0.04184, '360p': 0.00348, '480p': 0.00603, '720p': 0.02379 },
+		billedUnit: 'video second',
+		billedPerUnit: 60,
+		addedBilledUnits: 1,
+	},
+	filePrice: { baseUsd: 0.00219, perGbUsd: 0.12 },
+};
+
+function offerApi(offer, slug = 'video.api') {
+	return apiFixture({
+		slug,
+		name: 'Video API',
+		pricing: { from: offer, failoverMaxUsd: 30.12769, failoverMaxPer1kUsd: 30127.69 },
+		lanes: [{ ...apiFixture().lanes[0], pricing: offer }],
+	});
+}
+
+test('workflow output keeps an offer\'s per-value rates and file price, and both stay optional', async () => {
+	const plain = clone(ratedFileOffer);
+	delete plain.rates;
+	delete plain.filePrice;
+	for (const offer of [ratedFileOffer, plain]) {
+		const api = offerApi(offer);
+		const { output } = await execute({ operation: 'list', filters: {} }, { apis: [api] });
+		assert.deepEqual(output[0][0].json.pricing.from, offer);
+		assert.deepEqual(output[0][0].json.lanes[0].pricing, offer);
+	}
+	const flatWithFile = { ...flatOffer, filePrice: ratedFileOffer.filePrice };
+	const { output } = await execute(
+		{ operation: 'list', filters: {} },
+		{ apis: [offerApi(flatWithFile)] },
+	);
+	assert.deepEqual(output[0][0].json.pricing.from, flatWithFile);
+});
+
+test('discovery rejects a malformed rate or file price', async () => {
+	for (const [offer, message] of [
+		[{ ...ratedFileOffer, filePrice: { baseUsd: 0.1 } }, /pricing\.from\.filePrice\.perGbUsd/],
+		[
+			{ ...ratedFileOffer, rates: { ...ratedFileOffer.rates, perUnitUsd: { '360p': -1 } } },
+			/pricing\.from\.rates\.perUnitUsd\.360p.*non-negative/,
+		],
+	]) {
+		const { output } = await execute(
+			{ operation: 'list', filters: {} },
+			{ apis: [offerApi(offer)] },
+			{ continueOnFail: true },
+		);
+		assert.match(output[0][0].json.error, message);
+	}
+});
+
+test('API dropdown shows a file price before its ceiling and lists per-value rates cheapest first', async () => {
+	const fileOnly = clone(ratedFileOffer);
+	delete fileOnly.rates;
+	const ratedOnly = clone(ratedFileOffer);
+	delete ratedOnly.filePrice;
+	const apis = [fileOnly, ratedOnly, ratedFileOffer].map((offer, index) =>
+		offerApi(offer, `video.${index}`),
+	);
+	const node = new AnyApi();
+	const { ctx } = fakeContext({}, { apis });
+	const options = await node.methods.loadOptions.getSkus.call(ctx);
+	assert.deepEqual(
+		['video.0', 'video.1', 'video.2'].map((slug) => options.find(({ value }) => value === slug).name),
+		[
+			'Video API ($0.00219 + $0.12 per GB of the file, at most $0.00348/video minute, max $30127.69/1k req)',
+			'Video API (quality: 360p $0.00348, 480p $0.00603, 720p $0.02379, 1080p $0.04184 /video minute, max $30127.69/1k req)',
+			'Video API ($0.00219 + $0.12 per GB of the file, at most quality: 360p $0.00348, 480p $0.00603, 720p $0.02379, 1080p $0.04184 /video minute, max $30127.69/1k req)',
+		],
+	);
+});

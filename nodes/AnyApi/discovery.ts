@@ -36,16 +36,32 @@ function fmtUsd(value: number): string {
  * is charged per billable item rather than per request, so it keeps its own
  * denomination; a linear offer's per-request base has no published per-1k twin
  * and is left to the offer itself rather than quoted in a second denomination
- * beside the comparable rate.
+ * beside the comparable rate. Rates by an input value are listed cheapest
+ * first. A file price is an alternative charge, so it leads and the maximum
+ * terms follow it as the ceiling.
  */
 function priceLabel(value: unknown): string {
 	const pricing = pricingAt(value, 'catalog.pricing');
 	const offer = pricing.from as unknown as PricingOffer;
+	const terms = maximumTerms(offer);
+	if (!offer.filePrice) return ` (${terms})`;
+	const { baseUsd, perGbUsd } = offer.filePrice;
+	return ` (${fmtUsd(baseUsd)} + ${fmtUsd(perGbUsd)} per GB of the file, at most ${terms})`;
+}
+
+function maximumTerms(offer: PricingOffer): string {
 	const rate = `${fmtUsd(offer.maxPer1kUsd)}${REQUEST_RATE_LABEL}`;
-	if (offer.model === 'flat') return ` (${rate})`;
+	if (offer.model === 'flat') return rate;
+	if (offer.rates) {
+		const byValue = Object.entries(offer.rates.perUnitUsd)
+			.sort(([, a], [, b]) => a - b)
+			.map(([key, usd]) => `${key} ${fmtUsd(usd)}`)
+			.join(', ');
+		return `${offer.rates.field}: ${byValue} /${offer.unit}, max ${rate}`;
+	}
 	const perUnit = offer.perUnitUsd ?? 0;
-	if (perUnit <= 0) return ` (${rate})`;
-	return ` (${fmtUsd(perUnit)}/${offer.unit}, max ${rate})`;
+	if (perUnit <= 0) return rate;
+	return `${fmtUsd(perUnit)}/${offer.unit}, max ${rate}`;
 }
 
 function browseRequest(baseUrl: string, category: unknown): DiscoveryRequest {
