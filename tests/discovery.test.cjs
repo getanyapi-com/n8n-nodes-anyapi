@@ -405,9 +405,9 @@ test('API dropdown shows a file price before its ceiling and lists per-value rat
 	assert.deepEqual(
 		['video.0', 'video.1', 'video.2'].map((slug) => options.find(({ value }) => value === slug).name),
 		[
-			'Video API ($0.00219 + $0.12 per GB of the file, at most $0.00348/video minute, max $30127.69/1k req)',
-			'Video API (quality: 360p $0.00348, 480p $0.00603, 720p $0.02379, 1080p $0.04184 /video minute, max $30127.69/1k req)',
-			'Video API ($0.00219 + $0.12 per GB of the file, at most quality: 360p $0.00348, 480p $0.00603, 720p $0.02379, 1080p $0.04184 /video minute, max $30127.69/1k req)',
+			'Video API ($0.00219 + $0.12 per GB of the file, at most $0.00219 + $0.00348/video minute; overall at most $30127.69/1k req)',
+			'Video API ($0.00219 + the chosen quality\'s rate per video minute (360p $0.00348, 480p $0.00603, 720p $0.02379, 1080p $0.04184); overall at most $30127.69/1k req)',
+			'Video API ($0.00219 + $0.12 per GB of the file, at most $0.00219 + the chosen quality\'s rate per video minute (360p $0.00348, 480p $0.00603, 720p $0.02379, 1080p $0.04184); overall at most $30127.69/1k req)',
 		],
 	);
 });
