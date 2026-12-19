@@ -1,6 +1,8 @@
 import type { IDataObject } from 'n8n-workflow';
 import { UnexpectedError } from 'n8n-workflow';
 
+import { withSourceEvidence } from './sourceEvidence';
+
 export type PricingOffer = {
 	model: 'flat' | 'linear';
 	unit: string;
@@ -207,7 +209,7 @@ function laneAt(value: unknown, path: string): IDataObject {
 		source: sourceAt(lane.source, `${path}.source`),
 	};
 	if (lane.health !== undefined) projected.health = healthAt(lane.health, `${path}.health`);
-	return projected;
+	return withSourceEvidence(projected, lane, path);
 }
 
 function latencyAt(value: unknown, path: string): IDataObject | null {

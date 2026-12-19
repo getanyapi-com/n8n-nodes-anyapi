@@ -23,7 +23,7 @@ n8n-nodes-anyapi
 The node exposes one **AnyAPI** node with seven operations:
 
 - **Run API** - execute any API by SKU. Inputs render as typed fields loaded from the API schema (or raw JSON if you prefer). Returns `output`, `provider`, `costUsd`, and `items`.
-- **Get API Schema** - fetch the input and output JSON Schema for one API.
+- **Get API Schema** - fetch the input and output JSON Schema for one API, with its USD prices and each source under `lanes`. Where AnyAPI has measured a source over the last 30 days, it also carries `fills` (records returned, and per field how many filled it) and `observed` (measured capabilities such as `redirect_links`: answers that held a Google redirect link instead of the destination, and `page_depth`: answers found with results, per page range).
 - **List APIs** - browse the AnyAPI catalog, optionally filtered by category.
 - **Search APIs** - run a ranked catalog query, optionally scoped by category or platform. The query is optional when a Category or Platform filter scopes the search, so you can list every API on one platform.
 - **Get Balance** - return the remaining wallet balance in USD.
